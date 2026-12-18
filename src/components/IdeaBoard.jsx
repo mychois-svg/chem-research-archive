@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { IDEA_CATEGORIES } from '../data/sampleData.js';
+import AiIdeaAssistant from './AiIdeaAssistant.jsx';
 
 /**
  * [비공개 연구 아이디어 보드 컴포넌트 — 연구실 내부 전용]
@@ -20,11 +21,16 @@ import { IDEA_CATEGORIES } from '../data/sampleData.js';
  */
 export default function IdeaBoard({
   ideas,
+  archives,
   isLoading,
   role,
   isSeeding,
+  hasApiKey,
+  onOpenApiKeyModal,
   onOpenCreateModal,
   onOpenEditModal,
+  onEditAiDraft,
+  onDirectSaveAiDraft,
   onDeleteIdea,
   onSeedExampleIdeas,
 }) {
@@ -73,6 +79,17 @@ export default function IdeaBoard({
           <span>새 아이디어 기록</span>
         </button>
       </div>
+
+      {/* 관리자 전용: ✨ AI 연구 아이디어 & 초고 도우미 패널 */}
+      {isAdmin && (
+        <AiIdeaAssistant
+          archives={archives || []}
+          hasApiKey={hasApiKey}
+          onOpenApiKeyModal={onOpenApiKeyModal}
+          onEditAndSaveDraft={onEditAiDraft}
+          onDirectSaveDraft={onDirectSaveAiDraft}
+        />
+      )}
 
       {hasSamples && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs sm:text-sm text-amber-950">
@@ -168,6 +185,12 @@ export default function IdeaBoard({
                   {idea.isSample && (
                     <span className="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900">
                       예시 자료
+                    </span>
+                  )}
+                  {idea.isAiGenerated && (
+                    <span className="inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                      <Sparkles className="h-3 w-3" />
+                      AI 초고
                     </span>
                   )}
                   <span className="rounded bg-navy-900 px-2.5 py-0.5 text-xs font-semibold text-white">

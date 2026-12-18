@@ -15,6 +15,7 @@ import {
   LogOut,
   Loader2,
   UserPlus,
+  KeyRound,
 } from 'lucide-react';
 
 /**
@@ -43,6 +44,8 @@ export default function Header({
   onLogin,
   onLogout,
   onOpenMemberModal,
+  onOpenApiKeyModal,
+  hasApiKey,
   counts,
 }) {
   const isAdmin = role === 'admin';
@@ -139,16 +142,32 @@ export default function Header({
                   </div>
                 </div>
 
-                {/* 교수 전용 멤버 관리 버튼 */}
+                {/* 교수 전용 멤버 관리 & AI API 키 설정 버튼 */}
                 {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={onOpenMemberModal}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white hover:text-navy-900 transition"
-                  >
-                    <UserPlus className="h-3.5 w-3.5" />
-                    <span>멤버 관리</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={onOpenApiKeyModal}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white hover:text-navy-900 transition"
+                      title={hasApiKey ? 'AI 연결 준비 완료' : 'Gemini API 키 미설정'}
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      <span>🔑 AI API 키 설정</span>
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          hasApiKey ? 'bg-emerald-400' : 'bg-amber-400'
+                        }`}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenMemberModal}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white hover:text-navy-900 transition"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      <span>멤버 관리</span>
+                    </button>
+                  </>
                 )}
 
                 <button

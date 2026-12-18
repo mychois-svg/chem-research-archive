@@ -5,7 +5,15 @@ import { IDEA_CATEGORIES, IDEA_STATUSES, RESEARCH_AREA_NAMES } from '../data/sam
 /**
  * [비공개 연구 아이디어 작성·수정 모달]
  */
-export default function IdeaModal({ isOpen, editingIdea, defaultAuthor, isSaving, onClose, onSave }) {
+export default function IdeaModal({
+  isOpen,
+  editingIdea,
+  prefillDraft,
+  defaultAuthor,
+  isSaving,
+  onClose,
+  onSave,
+}) {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState(IDEA_CATEGORIES[0]);
   const [researchArea, setResearchArea] = useState(RESEARCH_AREA_NAMES[0]);
@@ -13,6 +21,7 @@ export default function IdeaModal({ isOpen, editingIdea, defaultAuthor, isSaving
   const [authorName, setAuthorName] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [content, setContent] = useState('');
+  const [isAiGenerated, setIsAiGenerated] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -24,6 +33,16 @@ export default function IdeaModal({ isOpen, editingIdea, defaultAuthor, isSaving
       setAuthorName(editingIdea.authorName || defaultAuthor || '');
       setTagsInput((editingIdea.tags || []).join(', '));
       setContent(editingIdea.content || '');
+      setIsAiGenerated(Boolean(editingIdea.isAiGenerated));
+    } else if (prefillDraft) {
+      setTitle(prefillDraft.title || '');
+      setCategory(prefillDraft.category || IDEA_CATEGORIES[0]);
+      setResearchArea(prefillDraft.researchArea || RESEARCH_AREA_NAMES[0]);
+      setStatus(IDEA_STATUSES[0]);
+      setAuthorName(defaultAuthor || '');
+      setTagsInput((prefillDraft.tags || []).join(', '));
+      setContent(prefillDraft.content || '');
+      setIsAiGenerated(Boolean(prefillDraft.isAiGenerated));
     } else {
       setTitle('');
       setCategory(IDEA_CATEGORIES[0]);
@@ -32,8 +51,9 @@ export default function IdeaModal({ isOpen, editingIdea, defaultAuthor, isSaving
       setAuthorName(defaultAuthor || '');
       setTagsInput('');
       setContent('');
+      setIsAiGenerated(false);
     }
-  }, [isOpen, editingIdea, defaultAuthor]);
+  }, [isOpen, editingIdea, prefillDraft, defaultAuthor]);
 
   if (!isOpen) return null;
 
@@ -57,6 +77,7 @@ export default function IdeaModal({ isOpen, editingIdea, defaultAuthor, isSaving
       tags,
       content: content.trim(),
       isSample: false,
+      isAiGenerated,
     });
   };
 

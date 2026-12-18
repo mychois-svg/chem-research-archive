@@ -222,6 +222,7 @@ export async function createIdea(data) {
     content: data.content,
     isPublic: false,
     isSample: false,
+    isAiGenerated: Boolean(data.isAiGenerated),
     createdAt: serverTimestamp(),
     updatedAtServer: serverTimestamp(),
   });
@@ -238,6 +239,7 @@ export async function updateIdea(id, data) {
     tags: data.tags || [],
     content: data.content,
     isSample: Boolean(data.isSample),
+    isAiGenerated: Boolean(data.isAiGenerated),
     updatedAtServer: serverTimestamp(),
   });
 }

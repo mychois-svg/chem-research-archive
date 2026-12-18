@@ -15,7 +15,9 @@ import GroupMeetingModal from './components/GroupMeetingModal.jsx';
 import ManuscriptPipeline from './components/ManuscriptPipeline.jsx';
 import ManuscriptModal from './components/ManuscriptModal.jsx';
 import MemberManagementModal from './components/MemberManagementModal.jsx';
+import ApiKeyModal from './components/ApiKeyModal.jsx';
 import { auth, googleProvider, ADMIN_EMAIL } from './firebase.js';
+import { hasGeminiApiKey } from './services/geminiService.js';
 import {
   checkLabMemberProfile,
   subscribeLabMembers,
@@ -89,11 +91,13 @@ export default function App() {
 
   // 모달 상태
   const [archiveModal, setArchiveModal] = useState({ open: false, item: null });
-  const [ideaModal, setIdeaModal] = useState({ open: false, item: null });
+  const [ideaModal, setIdeaModal] = useState({ open: false, item: null, prefill: null });
   const [studentModal, setStudentModal] = useState({ open: false, item: null });
   const [meetingModal, setMeetingModal] = useState({ open: false, item: null });
   const [manuscriptModal, setManuscriptModal] = useState({ open: false, item: null });
   const [memberModalOpen, setMemberModalOpen] = useState(false);
+  const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
+  const [hasApiKey, setHasApiKey] = useState(() => hasGeminiApiKey());
 
   const [isSaving, setIsSaving] = useState(false);
   const [isSeeding, setIsSeeding] = useState(false);
@@ -325,6 +329,8 @@ export default function App() {
         onLogin={handleLogin}
         onLogout={handleLogout}
         onOpenMemberModal={() => setMemberModalOpen(true)}
+        onOpenApiKeyModal={() => setApiKeyModalOpen(true)}
+        hasApiKey={hasApiKey}
         counts={counts}
       />
 
@@ -384,11 +390,34 @@ export default function App() {
           (isAuthorized ? (
             <IdeaBoard
               ideas={ideas}
+              archives={archives}
               isLoading={loadingMap.ideas}
               role={role}
               isSeeding={isSeeding}
-              onOpenCreateModal={() => setIdeaModal({ open: true, item: null })}
-              onOpenEditModal={(item) => setIdeaModal({ open: true, item })}
+              hasApiKey={hasApiKey}
+              onOpenApiKeyModal={() => setApiKeyModalOpen(true)}
+              onOpenCreateModal={() => setIdeaModal({ open: true, item: null, prefill: null })}
+              onOpenEditModal={(item) => setIdeaModal({ open: true, item, prefill: null })}
+              onEditAiDraft={(draft) => setIdeaModal({ open: true, item: null, prefill: draft })}
+              onDirectSaveAiDraft={async (draft) => {
+                try {
+                  await createIdea({
+                    title: draft.title,
+                    category: draft.category,
+                    researchArea: draft.researchArea,
+                    status: '아이디어 제안',
+                    authorName: defaultAuthorName,
+                    updatedAt: new Date().toISOString().slice(0, 10),
+                    tags: draft.tags || ['AI초고'],
+                    content: draft.content,
+                    isAiGenerated: true,
+                  });
+                  showToast('AI 생성 초고가 Firestore(비공개 연구 아이디어)에 저장되었습니다!');
+                } catch (e) {
+                  showToast(getFriendlyFirebaseError(e), 'error');
+                  throw e;
+                }
+              }}
               onDeleteIdea={async (id, title) => {
                 if (!window.confirm(`"${title}" 아이디어를 삭제하시겠습니까?`)) return;
                 try {
@@ -548,14 +577,15 @@ export default function App() {
       <IdeaModal
         isOpen={ideaModal.open}
         editingIdea={ideaModal.item}
+        prefillDraft={ideaModal.prefill}
         defaultAuthor={defaultAuthorName}
         isSaving={isSaving}
-        onClose={() => !isSaving && setIdeaModal({ open: false, item: null })}
+        onClose={() => !isSaving && setIdeaModal({ open: false, item: null, prefill: null })}
         onSave={(data) =>
           runSave(
             () => (data.id ? updateIdea(data.id, data) : createIdea(data)),
             data.id ? '비공개 연구 아이디어가 수정되었습니다.' : '새 연구 아이디어가 저장되었습니다.',
-            () => setIdeaModal({ open: false, item: null })
+            () => setIdeaModal({ open: false, item: null, prefill: null })
           )
         }
       />
@@ -626,6 +656,17 @@ export default function App() {
           }
         }}
       />
+
+      {isAdmin && (
+        <ApiKeyModal
+          isOpen={apiKeyModalOpen}
+          onClose={() => setApiKeyModalOpen(false)}
+          onKeyUpdated={(exists, msg) => {
+            setHasApiKey(exists);
+            if (msg) showToast(msg);
+          }}
+        />
+      )}
 
       {/* 하단 알림 토스트 */}
       {toast.message && (

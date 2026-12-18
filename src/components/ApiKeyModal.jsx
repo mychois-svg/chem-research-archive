@@ -20,9 +20,9 @@ import {
 /**
  * [관리자 전용 Gemini API 키 설정 모달]
  * 브라우저의 localStorage('gemini_api_key')에만 API 키를 저장·삭제합니다.
- * 서버나 GitHub에는 키가 절대 전송되거나 저장되지 않습니다.
+ * 개인 키는 Google API 호출에만 사용합니다.
  */
-export default function ApiKeyModal({ isOpen, onClose, onKeyUpdated }) {
+export default function ApiKeyModal({ isOpen, onClose, onKeyUpdated, serverModel }) {
   const [inputKey, setInputKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [savedExists, setSavedExists] = useState(false);
@@ -43,7 +43,7 @@ export default function ApiKeyModal({ isOpen, onClose, onKeyUpdated }) {
     if (!trimmed) return;
     saveGeminiApiKey(trimmed);
     setSavedExists(true);
-    onKeyUpdated(true, 'Gemini API 키가 현재 브라우저에 안전하게 저장되었습니다.');
+    onKeyUpdated(true, 'Gemini API 키가 현재 브라우저에 저장되었습니다.');
     onClose();
   };
 
@@ -81,10 +81,12 @@ export default function ApiKeyModal({ isOpen, onClose, onKeyUpdated }) {
         </div>
 
         <form onSubmit={handleSave} className="space-y-5 p-6">
-          {/* 연결 상태 배지 */}
+          <p className="text-sm text-slate-700">
+            {serverModel ? `서버 키 설정됨 (${serverModel}) · 개인 키 없이 사용 가능합니다.` : '서버 키를 사용하려면 Vercel에 GEMINI_API_KEY를 등록하고 다시 배포하세요.'}
+          </p>
           <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <div>
-              <p className="text-xs font-medium text-slate-500">현재 연결 상태 ({GEMINI_MODEL})</p>
+              <p className="text-xs font-medium text-slate-500">브라우저 개인 키 ({GEMINI_MODEL})</p>
               <div className="mt-1">
                 {savedExists ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
@@ -141,7 +143,7 @@ export default function ApiKeyModal({ isOpen, onClose, onKeyUpdated }) {
           <div className="flex items-start gap-2.5 rounded-lg border border-navy-100 bg-navy-50/70 p-3.5 text-xs leading-relaxed text-navy-900">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-navy-700" />
             <p>
-              입력하신 API 키는 서버나 GitHub에 전송·저장되지 않고, 현재 사용 중인 웹 브라우저에만 안전하게 보관됩니다.
+              개인 키는 이 브라우저에 저장되며 서버 키보다 우선합니다. Google Gemini에 직접 전송되므로 공용 기기에서는 저장하지 마세요.
             </p>
           </div>
 

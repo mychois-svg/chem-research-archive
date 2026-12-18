@@ -19,13 +19,14 @@ import {
 
 /**
  * [AI 연구 아이디어 & 초고 도우미 패널 — 관리자 전용]
- * gemini-3.5-flash-lite 모델을 브라우저에서 직접 호출하여
+ * Gemini를 호출하여
  * 기존 연구 아카이브 자료나 입력 주제를 기반으로 후속 연구 아이디어, 과학 칼럼 초고,
  * 학회/강의 도입부 요약문을 생성하고 Firestore에 원클릭 저장합니다.
  */
 export default function AiIdeaAssistant({
   archives,
   hasApiKey,
+  serverModel,
   onOpenApiKeyModal,
   onEditAndSaveDraft,
   onDirectSaveDraft,
@@ -94,7 +95,7 @@ export default function AiIdeaAssistant({
                 ✨ AI 연구 아이디어 &amp; 초고 도우미
               </h3>
               <span className="rounded bg-white/10 px-2 py-0.5 font-mono text-[11px] text-slate-200">
-                {GEMINI_MODEL}
+                {serverModel || GEMINI_MODEL}
               </span>
             </div>
             <p className="text-xs text-slate-300 mt-0.5">
@@ -107,7 +108,7 @@ export default function AiIdeaAssistant({
           {hasApiKey ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              AI 연결 준비 완료
+              {serverModel ? '서버 키 설정됨' : '개인 키 설정됨'}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
@@ -129,6 +130,7 @@ export default function AiIdeaAssistant({
 
       {/* 입력 폼 */}
       <form onSubmit={handleGenerate} className="space-y-5 p-5 sm:p-6">
+        <p className="text-xs text-slate-600">생성 시 입력한 주제와 선택한 자료의 제목, 분야, 출처, 요약, 태그가 Google Gemini에 전송됩니다. 비공개 정보는 제외해 주세요.</p>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* 옵션 1: 내 연구 아카이브 자료 선택 */}
           <div>
@@ -243,7 +245,7 @@ export default function AiIdeaAssistant({
             화학과 연구 컨텍스트를 바탕으로 초고를 작성하고 있습니다...
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            잠시만 기다려 주세요 ({GEMINI_MODEL} 실시간 응답 대기 중)
+            잠시만 기다려 주세요 ({serverModel || GEMINI_MODEL} 실시간 응답 대기 중)
           </p>
         </div>
       )}

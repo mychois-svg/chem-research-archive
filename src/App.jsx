@@ -289,7 +289,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-blue-50/70 via-white to-amber-50/40 text-slate-900">
       <Header
         siteInfo={siteInfo}
         onUpdateSiteTitle={handleUpdateSiteTitle}
@@ -357,12 +357,12 @@ export default function App() {
         )}
       </main>
 
-      <footer className="mt-auto border-t border-slate-200 bg-white">
+      <footer className="mt-auto border-t-2 border-blue-100 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <p className="font-medium text-slate-700">
+          <p className="font-bold text-blue-900">
             © {new Date().getFullYear()} {siteInfo.title}. All rights reserved.
           </p>
-          <p>
+          <p className="text-blue-700/80 font-medium">
             Firebase Auth(Google 로그인) · Cloud Firestore 실시간 클라우드 연동 중
           </p>
         </div>
@@ -397,10 +397,10 @@ export default function App() {
       {/* 하단 상태 알림 토스트 */}
       {toast.message && (
         <div
-          className={`fixed bottom-5 right-5 z-50 max-w-md rounded-xl px-4 py-3 text-xs sm:text-sm font-medium text-white shadow-xl ring-1 ${
+          className={`fixed bottom-5 right-5 z-50 max-w-md rounded-xl px-4 py-3 text-xs sm:text-sm font-semibold text-white shadow-xl ring-2 ${
             toast.type === 'error'
-              ? 'bg-rose-700 ring-rose-400/50'
-              : 'bg-slate-900 ring-teal-400/40'
+              ? 'bg-rose-700 ring-rose-300'
+              : 'bg-blue-900 ring-amber-400'
           }`}
         >
           {toast.message}

@@ -1,13 +1,19 @@
-/**
- * [Gemini AI 연구 아이디어 & 초고 생성 서비스]
- * - 백엔드 서버 없이 브라우저에서 직접 Google Generative Language REST API를 호출합니다.
- * - API 키는 소스코드나 GitHub에 절대 저장하지 않고, 오직 현재 브라우저의 localStorage에만 보관합니다.
- * - 사용 모델: gemini-3.5-flash-lite
- */
+import { auth } from '../firebase.js';
+import { DEFAULT_MODEL, requestGemini } from '../geminiConfig.js';
 
 export const GEMINI_STORAGE_KEY = 'gemini_api_key';
-export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+export const GEMINI_MODEL = DEFAULT_MODEL;
+
+export async function getServerModel() {
+  try {
+    const response = await fetch('/api/gemini', { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return null;
+    const status = await response.json();
+    return status.configured ? status.model : null;
+  } catch {
+    return null;
+  }
+}
 
 export const AI_GENERATION_MODES = [
   {
@@ -170,7 +176,7 @@ function buildFriendlyGeminiError(status, apiMessage) {
   }
 
   if (status === 429) {
-    return '무료 사용 요청 한도를 일시적으로 초과했습니다. 약 1분 정도 잠시 기다리신 뒤 다시 생성 버튼을 눌러 주세요.';
+    return 'API 사용 요청 한도를 일시적으로 초과했습니다. 약 1분 정도 잠시 기다리신 뒤 다시 생성 버튼을 눌러 주세요.';
   }
 
   if (status >= 500) {
@@ -180,19 +186,8 @@ function buildFriendlyGeminiError(status, apiMessage) {
   return 'AI 초고를 생성하는 중 예기치 않은 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.';
 }
 
-/**
- * gemini-3.5-flash-lite REST API를 브라우저 fetch로 직접 호출합니다.
- */
 export async function generateResearchDraft({ modeId, topic, selectedArchive }) {
   const apiKey = getStoredGeminiApiKey();
-
-  if (!apiKey) {
-    const err = new Error(
-      'Gemini API 키가 아직 설정되지 않았습니다. 먼저 「🔑 AI API 키 설정」 버튼을 눌러 발급받은 키를 입력해 주세요.'
-    );
-    err.code = 'MISSING_API_KEY';
-    throw err;
-  }
 
   if (!topic?.trim() && !selectedArchive) {
     const err = new Error(
@@ -206,24 +201,17 @@ export async function generateResearchDraft({ modeId, topic, selectedArchive }) 
 
   let response;
   try {
-    response = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: prompt }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.75,
-          maxOutputTokens: 2048,
-        },
-      }),
-    });
+    if (apiKey) {
+      response = await requestGemini(apiKey, DEFAULT_MODEL, prompt);
+    } else {
+      const token = await auth.currentUser?.getIdToken();
+      response = await fetch('/api/gemini', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ prompt }),
+        signal: AbortSignal.timeout(70000),
+      });
+    }
   } catch {
     const netErr = new Error(
       '인터넷 연결이 끊어졌거나 AI 서버에 접속할 수 없습니다. 와이파이/네트워크 연결 상태를 확인한 뒤 다시 시도해 주세요.'
@@ -239,6 +227,16 @@ export async function generateResearchDraft({ modeId, topic, selectedArchive }) 
     data = null;
   }
 
+  if (!apiKey) {
+    if (data?.code === 'AUTH_REQUIRED') throw new Error('관리자 계정으로 다시 로그인해 주세요.');
+    if (data?.code === 'INVALID_PROMPT') throw new Error('주제 또는 참고 자료의 길이를 줄여 주세요.');
+    if (data?.code === 'MISSING_API_KEY' || !data) {
+      throw Object.assign(new Error('서버에 Gemini 키를 설정하거나 개인 키를 등록해 주세요.'), { code: 'MISSING_API_KEY' });
+    }
+    if ([400, 401, 403, 404].includes(response.status)) {
+      throw new Error('서버의 Gemini API 키, 모델 이름 및 접근 권한을 확인해 주세요.');
+    }
+  }
   if (!response.ok) {
     const apiMessage = data?.error?.message || '';
     const err = new Error(buildFriendlyGeminiError(response.status, apiMessage));
@@ -279,6 +277,6 @@ export async function generateResearchDraft({ modeId, topic, selectedArchive }) 
     researchArea: selectedArchive?.researchArea || '레이저 나노소재 합성',
     tags: combinedTags,
     isAiGenerated: true,
-    model: GEMINI_MODEL,
+    model: data.model || GEMINI_MODEL,
   };
 }

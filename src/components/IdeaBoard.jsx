@@ -26,6 +26,7 @@ export default function IdeaBoard({
   role,
   isSeeding,
   hasApiKey,
+  serverModel,
   onOpenApiKeyModal,
   onOpenCreateModal,
   onOpenEditModal,
@@ -85,6 +86,7 @@ export default function IdeaBoard({
         <AiIdeaAssistant
           archives={archives || []}
           hasApiKey={hasApiKey}
+          serverModel={serverModel}
           onOpenApiKeyModal={onOpenApiKeyModal}
           onEditAndSaveDraft={onEditAiDraft}
           onDirectSaveDraft={onDirectSaveAiDraft}

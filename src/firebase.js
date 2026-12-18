@@ -9,17 +9,8 @@ import { getFirestore } from 'firebase/firestore';
  * (무료 Spark 요금제의 Auth와 Firestore만 사용합니다.)
  */
 
-export const ADMIN_EMAIL = 'mychois@gmail.com';
-
-const firebaseConfig = {
-  apiKey: 'AIzaSyC5dCQb1zS7ounqwNbmx9cY5TuX39dbqGs',
-  authDomain: 'echem-7958e.firebaseapp.com',
-  projectId: 'echem-7958e',
-  storageBucket: 'echem-7958e.firebasestorage.app',
-  messagingSenderId: '601353662912',
-  appId: '1:601353662912:web:dc9d6346e7843c40525825',
-  measurementId: 'G-WSSH9NBEC4',
-};
+import { firebaseConfig } from './firebaseConfig.js';
+export { ADMIN_EMAIL } from './firebaseConfig.js';
 
 // Firebase 앱 초기화
 const app = initializeApp(firebaseConfig);

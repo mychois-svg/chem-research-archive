@@ -17,7 +17,7 @@ import ManuscriptModal from './components/ManuscriptModal.jsx';
 import MemberManagementModal from './components/MemberManagementModal.jsx';
 import ApiKeyModal from './components/ApiKeyModal.jsx';
 import { auth, googleProvider, ADMIN_EMAIL } from './firebase.js';
-import { hasGeminiApiKey } from './services/geminiService.js';
+import { getServerModel, hasGeminiApiKey } from './services/geminiService.js';
 import {
   checkLabMemberProfile,
   subscribeLabMembers,
@@ -97,7 +97,12 @@ export default function App() {
   const [manuscriptModal, setManuscriptModal] = useState({ open: false, item: null });
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
-  const [hasApiKey, setHasApiKey] = useState(() => hasGeminiApiKey());
+  const [personalKey, setHasApiKey] = useState(() => hasGeminiApiKey());
+  const [serverModel, setServerModel] = useState(null);
+  const hasApiKey = personalKey || Boolean(serverModel);
+  useEffect(() => {
+    if (isAdmin) getServerModel().then(setServerModel);
+  }, [isAdmin]);
 
   const [isSaving, setIsSaving] = useState(false);
   const [isSeeding, setIsSeeding] = useState(false);
@@ -395,6 +400,7 @@ export default function App() {
               role={role}
               isSeeding={isSeeding}
               hasApiKey={hasApiKey}
+              serverModel={personalKey ? null : serverModel}
               onOpenApiKeyModal={() => setApiKeyModalOpen(true)}
               onOpenCreateModal={() => setIdeaModal({ open: true, item: null, prefill: null })}
               onOpenEditModal={(item) => setIdeaModal({ open: true, item, prefill: null })}
@@ -659,6 +665,7 @@ export default function App() {
 
       {isAdmin && (
         <ApiKeyModal
+          serverModel={serverModel}
           isOpen={apiKeyModalOpen}
           onClose={() => setApiKeyModalOpen(false)}
           onKeyUpdated={(exists, msg) => {

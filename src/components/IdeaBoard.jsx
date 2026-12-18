@@ -7,14 +7,18 @@ import {
   Search,
   Clock,
   Lock,
+  Globe,
   X,
+  LogIn,
+  Sparkles,
+  Loader2,
 } from 'lucide-react';
 import { IDEA_CATEGORIES } from '../data/sampleData.js';
 
 /**
  * [콘텐츠 초고 & 아이디어 보드 컴포넌트]
- * 향후 논문 구상, 학부/대학원 강의 자료, 대중 과학 칼럼 등의 초고를 정리하는 공간입니다.
- * 관리자 모드를 켜면 새 아이디어를 바로 작성하고 수정·삭제할 수 있습니다.
+ * Firestore의 ideas 컬렉션과 실시간으로 연결되어 논문 구상, 강의안, 칼럼 초고를 관리합니다.
+ * 방문자는 공개(isPublic: true) 아이디어만 볼 수 있고, 관리자는 비공개 초고까지 작성·관리할 수 있습니다.
  */
 
 const STATUS_STYLES = {
@@ -26,11 +30,16 @@ const STATUS_STYLES = {
 
 export default function IdeaBoard({
   ideas,
+  isLoading,
+  user,
   isAdmin,
+  isSeeding,
   onOpenCreateModal,
   onOpenEditModal,
+  onToggleVisibility,
   onDeleteIdea,
-  onEnableAdmin,
+  onLogin,
+  onSeedSampleIdeas,
 }) {
   const [selectedCategory, setSelectedCategory] = useState('전체');
   const [searchQuery, setSearchQuery] = useState('');
@@ -38,13 +47,14 @@ export default function IdeaBoard({
   const filteredIdeas = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return ideas.filter((item) => {
+      const tags = item.tags || [];
       const matchesCategory =
         selectedCategory === '전체' || item.category === selectedCategory;
       const matchesQuery =
         !q ||
-        item.title.toLowerCase().includes(q) ||
-        item.content.toLowerCase().includes(q) ||
-        item.tags.some((t) => t.toLowerCase().includes(q));
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.content || '').toLowerCase().includes(q) ||
+        tags.some((t) => t.toLowerCase().includes(q));
       return matchesCategory && matchesQuery;
     });
   }, [ideas, selectedCategory, searchQuery]);
@@ -62,7 +72,7 @@ export default function IdeaBoard({
             콘텐츠 초고 & 아이디어
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            차기 리뷰 논문 구상, 물리·분석화학 강의안, 대중 과학 칼럼 아이디어를 자유롭게 기록하고 발전시켜 보세요.
+            차기 리뷰 논문 구상, 물리·분석화학 강의안, 대중 과학 칼럼 아이디어를 공개 또는 비공개 초고로 안전하게 기록해 보세요.
           </p>
         </div>
 
@@ -78,23 +88,33 @@ export default function IdeaBoard({
         )}
       </div>
 
-      {/* 방문자 모드일 때 권한 분리 안내 배너 */}
+      {/* 방문자 모드 안내 배너 */}
       {!isAdmin && (
         <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-100/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
             <p className="text-xs sm:text-sm text-slate-700">
-              현재 <strong>방문자 모드</strong>입니다. 공개된 아이디어 목록을 열람·검색할 수 있으며, 새 글 작성·수정·삭제는{' '}
-              <strong>관리자 모드</strong>에서만 가능합니다.
+              {user ? (
+                <>
+                  <strong>방문자 열람 모드입니다 (관리자 권한 없음).</strong> 공개된 아이디어만 열람할 수 있으며, 작성·수정·삭제는 지정된 관리자 계정만 가능합니다.
+                </>
+              ) : (
+                <>
+                  현재 <strong>방문자 모드</strong>입니다. 공개 설정된 아이디어만 열람할 수 있으며, 관리자 Google 계정으로 로그인하면 비공개 초고 열람 및 글 작성이 가능합니다.
+                </>
+              )}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onEnableAdmin}
-            className="shrink-0 self-start sm:self-auto rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 transition"
-          >
-            관리자 모드 체험하기
-          </button>
+          {!user && (
+            <button
+              type="button"
+              onClick={onLogin}
+              className="inline-flex shrink-0 self-start sm:self-auto items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 transition"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              관리자 Google 로그인
+            </button>
+          )}
         </div>
       )}
 
@@ -142,14 +162,59 @@ export default function IdeaBoard({
         </div>
       </div>
 
-      {/* 아이디어 목록 */}
-      {filteredIdeas.length === 0 ? (
+      {/* 로딩 / 빈 상태 / 아이디어 목록 */}
+      {isLoading ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-16 text-slate-500">
+          <Loader2 className="h-7 w-7 animate-spin text-teal-600" />
+          <p className="mt-3 text-sm font-medium">Firestore에서 아이디어 목록을 불러오는 중입니다...</p>
+        </div>
+      ) : ideas.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center space-y-3">
+          <p className="text-base font-bold text-slate-800">
+            아직 등록된 아이디어 초고가 없습니다.
+          </p>
+          {isAdmin ? (
+            <>
+              <p className="text-sm text-slate-500">
+                아래 버튼을 눌러 샘플 아이디어 3건(공개 2건 + 비공개 1건)을 Firestore에 바로 채워 넣거나 새 글을 작성해 보세요.
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onSeedSampleIdeas}
+                  disabled={isSeeding}
+                  className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 disabled:opacity-60 transition"
+                >
+                  {isSeeding ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" />
+                  )}
+                  <span>{isSeeding ? '샘플 채우는 중...' : '초기 샘플 데이터 채우기'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenCreateModal}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 transition"
+                >
+                  <Plus className="h-4 w-4" />
+                  직접 새 아이디어 작성
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-slate-500">
+              관리자가 공개 아이디어를 등록하면 이곳에 실시간으로 표시됩니다.
+            </p>
+          )}
+        </div>
+      ) : filteredIdeas.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
           <p className="text-base font-semibold text-slate-700">
-            표시할 아이디어 초고가 없습니다.
+            조건에 맞는 아이디어 초고가 없습니다.
           </p>
           <p className="mt-1 text-sm text-slate-500">
-            필터를 변경하거나 관리자 모드에서 새 아이디어를 작성해 보세요.
+            검색어나 카테고리 필터를 변경해 보세요.
           </p>
         </div>
       ) : (
@@ -157,10 +222,15 @@ export default function IdeaBoard({
           {filteredIdeas.map((idea) => {
             const statusClass =
               STATUS_STYLES[idea.status] || 'bg-slate-100 text-slate-700 ring-slate-200';
+            const isPublic = idea.isPublic !== false;
             return (
               <article
                 key={idea.id}
-                className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm transition hover:border-teal-300 hover:shadow-md"
+                className={`rounded-2xl border bg-white p-5 sm:p-6 shadow-sm transition hover:shadow-md ${
+                  isPublic
+                    ? 'border-slate-200 hover:border-teal-300'
+                    : 'border-amber-200/80 bg-amber-50/20 hover:border-amber-300'
+                }`}
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex flex-wrap items-center gap-2">
@@ -172,6 +242,32 @@ export default function IdeaBoard({
                     >
                       {idea.status}
                     </span>
+
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleVisibility(idea.id, !isPublic)}
+                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset transition ${
+                          isPublic
+                            ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100'
+                            : 'bg-amber-50 text-amber-800 ring-amber-200 hover:bg-amber-100'
+                        }`}
+                        title="클릭하여 공개/비공개 전환"
+                      >
+                        {isPublic ? (
+                          <>
+                            <Globe className="h-3 w-3" />
+                            공개
+                          </>
+                        ) : (
+                          <>
+                            <Lock className="h-3 w-3" />
+                            비공개 초고
+                          </>
+                        )}
+                      </button>
+                    )}
+
                     <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                       <Clock className="h-3.5 w-3.5" />
                       최근 수정: {idea.updatedAt}

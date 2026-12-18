@@ -1,33 +1,36 @@
 import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { X, Globe, Lock, Loader2 } from 'lucide-react';
 import { IDEA_CATEGORIES, IDEA_STATUSES } from '../data/sampleData.js';
 
 /**
  * [아이디어 초고 작성·수정 모달 컴포넌트]
- * 관리자 모드에서 새 아이디어를 쓰거나 기존 초고를 편집할 때 사용하는 모달 창입니다.
+ * 관리자 모드에서 새 아이디어를 작성하거나 기존 초고를 편집해 Firestore에 저장하는 모달 창입니다.
  */
-export default function IdeaModal({ isOpen, editingIdea, onClose, onSave }) {
+export default function IdeaModal({ isOpen, editingIdea, isSaving, onClose, onSave }) {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState(IDEA_CATEGORIES[0]);
   const [status, setStatus] = useState(IDEA_STATUSES[0]);
   const [tagsInput, setTagsInput] = useState('');
   const [content, setContent] = useState('');
+  const [isPublic, setIsPublic] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
     if (editingIdea) {
-      setTitle(editingIdea.title);
-      setCategory(editingIdea.category);
-      setStatus(editingIdea.status);
-      setTagsInput(editingIdea.tags.join(', '));
-      setContent(editingIdea.content);
+      setTitle(editingIdea.title || '');
+      setCategory(editingIdea.category || IDEA_CATEGORIES[0]);
+      setStatus(editingIdea.status || IDEA_STATUSES[0]);
+      setTagsInput((editingIdea.tags || []).join(', '));
+      setContent(editingIdea.content || '');
+      setIsPublic(editingIdea.isPublic !== false);
     } else {
       setTitle('');
       setCategory(IDEA_CATEGORIES[0]);
       setStatus(IDEA_STATUSES[0]);
       setTagsInput('');
       setContent('');
+      setIsPublic(true);
     }
     setErrorMsg('');
   }, [isOpen, editingIdea]);
@@ -47,13 +50,14 @@ export default function IdeaModal({ isOpen, editingIdea, onClose, onSave }) {
     }
 
     onSave({
-      id: editingIdea ? editingIdea.id : `idea-${Date.now()}`,
+      id: editingIdea ? editingIdea.id : null,
       title: title.trim(),
       category,
       status,
       updatedAt: new Date().toISOString().slice(0, 10),
       tags: parsedTags.length > 0 ? parsedTags : ['아이디어'],
       content: content.trim(),
+      isPublic,
     });
   };
 
@@ -137,6 +141,39 @@ export default function IdeaModal({ isOpen, editingIdea, onClose, onSave }) {
             </div>
           </div>
 
+          {/* 공개 / 비공개 설정 */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              공개 설정
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setIsPublic(true)}
+                className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-semibold transition ${
+                  isPublic
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-500'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Globe className="h-4 w-4" />
+                <span>공개 (방문자 열람 가능)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsPublic(false)}
+                className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-semibold transition ${
+                  !isPublic
+                    ? 'border-amber-500 bg-amber-50 text-amber-900 ring-1 ring-amber-500'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Lock className="h-4 w-4" />
+                <span>비공개 초고 (관리자 전용)</span>
+              </button>
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               태그 (쉼표로 구분)
@@ -168,15 +205,18 @@ export default function IdeaModal({ isOpen, editingIdea, onClose, onSave }) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+              disabled={isSaving}
+              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
             >
               취소
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-700 transition"
+              disabled={isSaving}
+              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60 transition"
             >
-              {editingIdea ? '수정 저장' : '아이디어 저장'}
+              {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>{editingIdea ? '수정 저장' : '아이디어 저장'}</span>
             </button>
           </div>
         </form>

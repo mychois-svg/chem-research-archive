@@ -1,150 +1,291 @@
 import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { AlertCircle } from 'lucide-react';
 import Header from './components/Header.jsx';
 import ArchiveSection from './components/ArchiveSection.jsx';
 import ArchiveModal from './components/ArchiveModal.jsx';
 import IdeaBoard from './components/IdeaBoard.jsx';
 import IdeaModal from './components/IdeaModal.jsx';
+import { auth, googleProvider, ADMIN_EMAIL } from './firebase.js';
 import {
-  DEFAULT_SITE_INFO,
-  INITIAL_ARCHIVES,
-  INITIAL_IDEAS,
-} from './data/sampleData.js';
+  subscribeArchives,
+  subscribeIdeas,
+  subscribeSiteInfo,
+  saveSiteTitle,
+  createArchive,
+  updateArchive,
+  toggleArchiveVisibility,
+  deleteArchive,
+  createIdea,
+  updateIdea,
+  toggleIdeaVisibility,
+  deleteIdea,
+  seedSampleArchives,
+  seedSampleIdeas,
+  getFriendlyFirebaseError,
+} from './services/firestoreService.js';
+import { DEFAULT_SITE_INFO } from './data/sampleData.js';
 
 /**
  * [메인 앱 컴포넌트]
- * 전체 화면의 상태(현재 선택된 탭, 관리자/방문자 모드, 연구 자료 목록, 아이디어 목록)를 관리하고
- * 각 하위 컴포넌트들을 조립해 완성된 홈페이지를 보여줍니다.
+ * Firebase Google 로그인 상태와 Firestore 실시간 데이터를 구독하며,
+ * 방문자(읽기 전용)와 지정된 관리자 계정(작성·수정·삭제)의 권한을 분리해 화면을 구성합니다.
  */
-
-const STORAGE_KEYS = {
-  siteInfo: 'chem_archive_site_info_v1',
-  archives: 'chem_archive_items_v1',
-  ideas: 'chem_archive_ideas_v1',
-};
-
-function loadFromStorage(key, fallbackValue) {
-  try {
-    const saved = localStorage.getItem(key);
-    return saved ? JSON.parse(saved) : fallbackValue;
-  } catch {
-    return fallbackValue;
-  }
-}
-
 export default function App() {
   const [activeTab, setActiveTab] = useState('archive');
-  const [isAdmin, setIsAdmin] = useState(false);
 
-  const [siteInfo, setSiteInfo] = useState(() =>
-    loadFromStorage(STORAGE_KEYS.siteInfo, DEFAULT_SITE_INFO)
-  );
-  const [archives, setArchives] = useState(() =>
-    loadFromStorage(STORAGE_KEYS.archives, INITIAL_ARCHIVES)
-  );
-  const [ideas, setIdeas] = useState(() =>
-    loadFromStorage(STORAGE_KEYS.ideas, INITIAL_IDEAS)
+  // Firebase Auth 로그인 상태
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  // 관리자 이메일 일치 여부 확인
+  const isAdmin = Boolean(
+    user?.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()
   );
 
-  // 연구 자료 모달 상태
+  // Firestore 실시간 데이터 상태
+  const [siteInfo, setSiteInfo] = useState(DEFAULT_SITE_INFO);
+  const [archives, setArchives] = useState([]);
+  const [ideas, setIdeas] = useState([]);
+  const [archivesLoading, setArchivesLoading] = useState(true);
+  const [ideasLoading, setIdeasLoading] = useState(true);
+  const [dbError, setDbError] = useState('');
+
+  // 모달 & 저장 진행 상태
   const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
   const [editingArchive, setEditingArchive] = useState(null);
-
-  // 아이디어 모달 상태
   const [isIdeaModalOpen, setIsIdeaModalOpen] = useState(false);
   const [editingIdea, setEditingIdea] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isSeeding, setIsSeeding] = useState(false);
 
   // 하단 알림 메시지(토스트) 상태
-  const [toastMessage, setToastMessage] = useState('');
+  const [toast, setToast] = useState({ message: '', type: 'info' });
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.siteInfo, JSON.stringify(siteInfo));
-  }, [siteInfo]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.archives, JSON.stringify(archives));
-  }, [archives]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.ideas, JSON.stringify(ideas));
-  }, [ideas]);
-
-  const showToast = (msg) => {
-    setToastMessage(msg);
+  const showToast = (message, type = 'info') => {
+    setToast({ message, type });
     setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? '' : prev));
-    }, 2800);
+      setToast((prev) => (prev.message === message ? { message: '', type: 'info' } : prev));
+    }, 3500);
   };
 
-  // 사이트 제목 수정
-  const handleUpdateSiteTitle = (newTitle) => {
-    setSiteInfo((prev) => ({ ...prev, title: newTitle }));
-    showToast('사이트 제목이 수정되었습니다.');
-  };
-
-  // 관리자 모드 토글
-  const handleToggleAdmin = () => {
-    setIsAdmin((prev) => {
-      const next = !prev;
-      showToast(
-        next
-          ? '관리자 모드로 전환했습니다. 이제 등록·수정·삭제를 체험할 수 있습니다.'
-          : '방문자 모드로 전환했습니다. 열람 및 검색 전용 화면입니다.'
-      );
-      return next;
+  // 1. Firebase 로그인 상태 감지
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setAuthLoading(false);
     });
-  };
+    return () => unsubscribe();
+  }, []);
 
-  // 연구 자료 추가/수정 저장
-  const handleSaveArchive = (item) => {
-    setArchives((prev) => {
-      const exists = prev.some((a) => a.id === item.id);
-      if (exists) {
-        return prev.map((a) => (a.id === item.id ? item : a));
+  // 2. 사이트 제목 실시간 구독
+  useEffect(() => {
+    const unsubscribe = subscribeSiteInfo(
+      (info) => setSiteInfo(info),
+      () => {
+        // 설정 문서가 아직 없거나 권한이 제한된 경우 기본 제목 유지
       }
-      return [item, ...prev];
-    });
-    setIsArchiveModalOpen(false);
-    setEditingArchive(null);
-    showToast(editingArchive ? '연구 자료가 수정되었습니다.' : '새 연구 자료가 등록되었습니다.');
+    );
+    return () => unsubscribe();
+  }, []);
+
+  // 3. 연구 자료 & 아이디어 실시간 구독 (방문자: 공개 문서만 / 관리자: 전체 문서)
+  useEffect(() => {
+    if (authLoading) return;
+
+    setArchivesLoading(true);
+    setIdeasLoading(true);
+    setDbError('');
+
+    const unsubArchives = subscribeArchives(
+      isAdmin,
+      (items) => {
+        setArchives(items);
+        setArchivesLoading(false);
+        setDbError('');
+      },
+      (error) => {
+        setArchivesLoading(false);
+        setDbError(getFriendlyFirebaseError(error));
+      }
+    );
+
+    const unsubIdeas = subscribeIdeas(
+      isAdmin,
+      (items) => {
+        setIdeas(items);
+        setIdeasLoading(false);
+      },
+      (error) => {
+        setIdeasLoading(false);
+        setDbError(getFriendlyFirebaseError(error));
+      }
+    );
+
+    return () => {
+      unsubArchives();
+      unsubIdeas();
+    };
+  }, [authLoading, isAdmin]);
+
+  // Google 로그인 처리
+  const handleLogin = async () => {
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const email = result.user?.email || '';
+      if (email.toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
+        showToast('관리자 계정으로 로그인되었습니다. 모든 편집 기능이 활성화되었습니다.');
+      } else {
+        showToast('방문자 열람 모드로 로그인되었습니다. (관리자 권한 없음)');
+      }
+    } catch (error) {
+      showToast(getFriendlyFirebaseError(error), 'error');
+    }
+  };
+
+  // 로그아웃 처리
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+      showToast('안전하게 로그아웃되었습니다. 방문자 열람 모드로 전환합니다.');
+    } catch (error) {
+      showToast(getFriendlyFirebaseError(error), 'error');
+    }
+  };
+
+  // 사이트 제목 수정 (관리자 전용)
+  const handleUpdateSiteTitle = async (newTitle) => {
+    if (!isAdmin) return;
+    try {
+      await saveSiteTitle(newTitle);
+      showToast('사이트 제목이 Firestore에 저장되었습니다.');
+    } catch (error) {
+      showToast(getFriendlyFirebaseError(error), 'error');
+    }
+  };
+
+  // 연구 자료 등록/수정 저장
+  const handleSaveArchive = async (item) => {
+    if (!isAdmin) return;
+    setIsSaving(true);
+    try {
+      if (item.id) {
+        await updateArchive(item.id, item);
+        showToast('연구 자료가 수정되었습니다.');
+      } else {
+        await createArchive(item);
+        showToast('새 연구 자료가 Firestore에 등록되었습니다.');
+      }
+      setIsArchiveModalOpen(false);
+      setEditingArchive(null);
+    } catch (error) {
+      showToast(getFriendlyFirebaseError(error), 'error');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // 연구 자료 공개/비공개 전환
+  const handleToggleArchiveVisibility = async (id, nextIsPublic) => {
+    if (!isAdmin) return;
+    try {
+      await toggleArchiveVisibility(id, nextIsPublic);
+      showToast(
+        nextIsPublic
+          ? '해당 연구 자료를 공개 상태로 전환했습니다.'
+          : '해당 연구 자료를 비공개(관리자 전용)로 전환했습니다.'
+      );
+    } catch (error) {
+      showToast(getFriendlyFirebaseError(error), 'error');
+    }
   };
 
   // 연구 자료 삭제
-  const handleDeleteArchive = (id, title) => {
-    if (!window.confirm(`"${title}" 자료를 삭제하시겠습니까?`)) return;
-    setArchives((prev) => prev.filter((item) => item.id !== id));
-    showToast('연구 자료가 삭제되었습니다.');
+  const handleDeleteArchive = async (id, title) => {
+    if (!isAdmin) return;
+    if (!window.confirm(`"${title}" 연구 자료를 정말 삭제하시겠습니까?`)) return;
+    try {
+      await deleteArchive(id);
+      showToast('연구 자료가 삭제되었습니다.');
+    } catch (error) {
+      showToast(getFriendlyFirebaseError(error), 'error');
+    }
   };
 
-  // 아이디어 추가/수정 저장
-  const handleSaveIdea = (idea) => {
-    setIdeas((prev) => {
-      const exists = prev.some((i) => i.id === idea.id);
-      if (exists) {
-        return prev.map((i) => (i.id === idea.id ? idea : i));
+  // 아이디어 등록/수정 저장
+  const handleSaveIdea = async (idea) => {
+    if (!isAdmin) return;
+    setIsSaving(true);
+    try {
+      if (idea.id) {
+        await updateIdea(idea.id, idea);
+        showToast('아이디어가 수정되었습니다.');
+      } else {
+        await createIdea(idea);
+        showToast('새 아이디어가 Firestore에 저장되었습니다.');
       }
-      return [idea, ...prev];
-    });
-    setIsIdeaModalOpen(false);
-    setEditingIdea(null);
-    showToast(editingIdea ? '아이디어가 수정되었습니다.' : '새 아이디어가 저장되었습니다.');
+      setIsIdeaModalOpen(false);
+      setEditingIdea(null);
+    } catch (error) {
+      showToast(getFriendlyFirebaseError(error), 'error');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // 아이디어 공개/비공개 전환
+  const handleToggleIdeaVisibility = async (id, nextIsPublic) => {
+    if (!isAdmin) return;
+    try {
+      await toggleIdeaVisibility(id, nextIsPublic);
+      showToast(
+        nextIsPublic
+          ? '해당 아이디어를 공개 상태로 전환했습니다.'
+          : '해당 아이디어를 비공개 초고(관리자 전용)로 전환했습니다.'
+      );
+    } catch (error) {
+      showToast(getFriendlyFirebaseError(error), 'error');
+    }
   };
 
   // 아이디어 삭제
-  const handleDeleteIdea = (id, title) => {
-    if (!window.confirm(`"${title}" 아이디어를 삭제하시겠습니까?`)) return;
-    setIdeas((prev) => prev.filter((item) => item.id !== id));
-    showToast('아이디어가 삭제되었습니다.');
+  const handleDeleteIdea = async (id, title) => {
+    if (!isAdmin) return;
+    if (!window.confirm(`"${title}" 아이디어를 정말 삭제하시겠습니까?`)) return;
+    try {
+      await deleteIdea(id);
+      showToast('아이디어가 삭제되었습니다.');
+    } catch (error) {
+      showToast(getFriendlyFirebaseError(error), 'error');
+    }
   };
 
-  // 샘플 데이터 초기화
-  const handleResetSampleData = () => {
-    if (!window.confirm('직접 수정한 내용을 지우고 초기 샘플 데이터로 되돌리시겠습니까?')) {
-      return;
+  // 초기 샘플 데이터 채우기 (연구 자료)
+  const handleSeedSampleArchives = async () => {
+    if (!isAdmin) return;
+    setIsSeeding(true);
+    try {
+      await seedSampleArchives();
+      showToast('화학 연구 샘플 자료 4건이 Firestore에 등록되었습니다!');
+    } catch (error) {
+      showToast(getFriendlyFirebaseError(error), 'error');
+    } finally {
+      setIsSeeding(false);
     }
-    setSiteInfo(DEFAULT_SITE_INFO);
-    setArchives(INITIAL_ARCHIVES);
-    setIdeas(INITIAL_IDEAS);
-    showToast('초기 샘플 데이터로 복원되었습니다.');
+  };
+
+  // 초기 샘플 데이터 채우기 (아이디어)
+  const handleSeedSampleIdeas = async () => {
+    if (!isAdmin) return;
+    setIsSeeding(true);
+    try {
+      await seedSampleIdeas();
+      showToast('콘텐츠 아이디어 샘플 3건이 Firestore에 등록되었습니다!');
+    } catch (error) {
+      showToast(getFriendlyFirebaseError(error), 'error');
+    } finally {
+      setIsSeeding(false);
+    }
   };
 
   return (
@@ -154,17 +295,33 @@ export default function App() {
         onUpdateSiteTitle={handleUpdateSiteTitle}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        user={user}
         isAdmin={isAdmin}
-        onToggleAdmin={handleToggleAdmin}
+        authLoading={authLoading}
+        onLogin={handleLogin}
+        onLogout={handleLogout}
         archiveCount={archives.length}
         ideaCount={ideas.length}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 lg:px-8 space-y-5">
+        {/* 데이터베이스 연결 또는 권한 오류 배너 */}
+        {dbError && (
+          <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+            <div>
+              <p className="font-semibold">데이터베이스 연결 안내</p>
+              <p className="mt-0.5 text-xs sm:text-sm text-rose-700">{dbError}</p>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'archive' ? (
           <ArchiveSection
             archives={archives}
+            isLoading={authLoading || archivesLoading}
             isAdmin={isAdmin}
+            isSeeding={isSeeding}
             onOpenCreateModal={() => {
               setEditingArchive(null);
               setIsArchiveModalOpen(true);
@@ -173,13 +330,17 @@ export default function App() {
               setEditingArchive(item);
               setIsArchiveModalOpen(true);
             }}
+            onToggleVisibility={handleToggleArchiveVisibility}
             onDeleteArchive={handleDeleteArchive}
-            onResetSampleData={handleResetSampleData}
+            onSeedSampleArchives={handleSeedSampleArchives}
           />
         ) : (
           <IdeaBoard
             ideas={ideas}
+            isLoading={authLoading || ideasLoading}
+            user={user}
             isAdmin={isAdmin}
+            isSeeding={isSeeding}
             onOpenCreateModal={() => {
               setEditingIdea(null);
               setIsIdeaModalOpen(true);
@@ -188,11 +349,10 @@ export default function App() {
               setEditingIdea(idea);
               setIsIdeaModalOpen(true);
             }}
+            onToggleVisibility={handleToggleIdeaVisibility}
             onDeleteIdea={handleDeleteIdea}
-            onEnableAdmin={() => {
-              setIsAdmin(true);
-              showToast('관리자 모드로 전환했습니다.');
-            }}
+            onLogin={handleLogin}
+            onSeedSampleIdeas={handleSeedSampleIdeas}
           />
         )}
       </main>
@@ -203,7 +363,7 @@ export default function App() {
             © {new Date().getFullYear()} {siteInfo.title}. All rights reserved.
           </p>
           <p>
-            1단계 로컬 체험판 · 작성한 내용은 현재 브라우저에 임시 저장됩니다 (2단계에서 클라우드 DB 연동 예정)
+            Firebase Auth(Google 로그인) · Cloud Firestore 실시간 클라우드 연동 중
           </p>
         </div>
       </footer>
@@ -212,7 +372,9 @@ export default function App() {
       <ArchiveModal
         isOpen={isArchiveModalOpen}
         editingItem={editingArchive}
+        isSaving={isSaving}
         onClose={() => {
+          if (isSaving) return;
           setIsArchiveModalOpen(false);
           setEditingArchive(null);
         }}
@@ -223,7 +385,9 @@ export default function App() {
       <IdeaModal
         isOpen={isIdeaModalOpen}
         editingIdea={editingIdea}
+        isSaving={isSaving}
         onClose={() => {
+          if (isSaving) return;
           setIsIdeaModalOpen(false);
           setEditingIdea(null);
         }}
@@ -231,9 +395,15 @@ export default function App() {
       />
 
       {/* 하단 상태 알림 토스트 */}
-      {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl bg-slate-900 px-4 py-3 text-xs sm:text-sm font-medium text-white shadow-xl ring-1 ring-teal-400/40">
-          {toastMessage}
+      {toast.message && (
+        <div
+          className={`fixed bottom-5 right-5 z-50 max-w-md rounded-xl px-4 py-3 text-xs sm:text-sm font-medium text-white shadow-xl ring-1 ${
+            toast.type === 'error'
+              ? 'bg-rose-700 ring-rose-400/50'
+              : 'bg-slate-900 ring-teal-400/40'
+          }`}
+        >
+          {toast.message}
         </div>
       )}
     </div>

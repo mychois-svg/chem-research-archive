@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { X, Globe, Lock, Loader2 } from 'lucide-react';
 import { ARCHIVE_CATEGORIES } from '../data/sampleData.js';
 
 /**
  * [연구 자료 등록·수정 모달 컴포넌트]
- * 관리자 모드에서 '새 자료 등록' 또는 카드의 '수정' 버튼을 눌렀을 때 열리는 입력 창입니다.
+ * 관리자 모드에서 새 연구 자료를 Firestore에 등록하거나 기존 자료를 수정하는 입력 창입니다.
+ * 공개/비공개 설정과 외부 논문(DOI)·Google Drive 링크 입력을 지원합니다.
  */
-export default function ArchiveModal({ isOpen, editingItem, onClose, onSave }) {
+export default function ArchiveModal({ isOpen, editingItem, isSaving, onClose, onSave }) {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState(ARCHIVE_CATEGORIES[0]);
   const [date, setDate] = useState('');
@@ -14,18 +15,20 @@ export default function ArchiveModal({ isOpen, editingItem, onClose, onSave }) {
   const [tagsInput, setTagsInput] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [linkLabel, setLinkLabel] = useState('외부 자료 링크 열기');
+  const [isPublic, setIsPublic] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
     if (editingItem) {
-      setTitle(editingItem.title);
-      setCategory(editingItem.category);
-      setDate(editingItem.date);
-      setSummary(editingItem.summary);
-      setTagsInput(editingItem.tags.join(', '));
-      setLinkUrl(editingItem.linkUrl);
+      setTitle(editingItem.title || '');
+      setCategory(editingItem.category || ARCHIVE_CATEGORIES[0]);
+      setDate(editingItem.date || new Date().toISOString().slice(0, 10));
+      setSummary(editingItem.summary || '');
+      setTagsInput((editingItem.tags || []).join(', '));
+      setLinkUrl(editingItem.linkUrl || '');
       setLinkLabel(editingItem.linkLabel || '외부 자료 링크 열기');
+      setIsPublic(editingItem.isPublic !== false);
     } else {
       const today = new Date().toISOString().slice(0, 10);
       setTitle('');
@@ -35,6 +38,7 @@ export default function ArchiveModal({ isOpen, editingItem, onClose, onSave }) {
       setTagsInput('');
       setLinkUrl('');
       setLinkLabel('Google Drive / DOI 링크 열기');
+      setIsPublic(true);
     }
     setErrorMsg('');
   }, [isOpen, editingItem]);
@@ -60,7 +64,7 @@ export default function ArchiveModal({ isOpen, editingItem, onClose, onSave }) {
       : 'https://drive.google.com/';
 
     onSave({
-      id: editingItem ? editingItem.id : `arch-${Date.now()}`,
+      id: editingItem ? editingItem.id : null,
       title: title.trim(),
       category,
       date: date || new Date().toISOString().slice(0, 10),
@@ -68,6 +72,7 @@ export default function ArchiveModal({ isOpen, editingItem, onClose, onSave }) {
       tags: parsedTags.length > 0 ? parsedTags : ['연구자료'],
       linkUrl: safeUrl,
       linkLabel: linkLabel.trim() || '외부 자료 링크 열기',
+      isPublic,
     });
   };
 
@@ -146,6 +151,39 @@ export default function ArchiveModal({ isOpen, editingItem, onClose, onSave }) {
             </div>
           </div>
 
+          {/* 공개 / 비공개 설정 */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              공개 설정
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setIsPublic(true)}
+                className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-semibold transition ${
+                  isPublic
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-500'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Globe className="h-4 w-4" />
+                <span>공개 (방문자 열람 가능)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsPublic(false)}
+                className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-semibold transition ${
+                  !isPublic
+                    ? 'border-amber-500 bg-amber-50 text-amber-900 ring-1 ring-amber-500'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Lock className="h-4 w-4" />
+                <span>비공개 (관리자 전용)</span>
+              </button>
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               핵심 요약 *
@@ -217,15 +255,18 @@ export default function ArchiveModal({ isOpen, editingItem, onClose, onSave }) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+              disabled={isSaving}
+              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
             >
               취소
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-700 transition"
+              disabled={isSaving}
+              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60 transition"
             >
-              {editingItem ? '수정 저장' : '자료 등록'}
+              {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>{editingItem ? '수정 저장' : '자료 등록'}</span>
             </button>
           </div>
         </form>

@@ -8,14 +8,18 @@ import {
   Calendar,
   Tag,
   X,
-  RotateCcw,
   FileText,
+  Globe,
+  Lock,
+  Sparkles,
+  Loader2,
 } from 'lucide-react';
 
 /**
  * [연구 자료 아카이브 컴포넌트]
- * 논문, 실험 노트, 발표 슬라이드, 프로토콜 등을 카드 형태로 보여줍니다.
- * 검색어 입력과 태그 클릭 필터링을 지원하며, 관리자 모드일 때만 등록·수정·삭제 버튼이 나타납니다.
+ * Firestore에 저장된 연구 자료를 실시간으로 카드 형태로 보여줍니다.
+ * - 방문자: 공개(isPublic: true) 자료만 열람 및 검색
+ * - 관리자: 비공개 자료 포함 전체 열람 + 등록·수정·삭제·공개여부 전환 + 초기 샘플 데이터 채우기
  */
 
 const CATEGORY_STYLES = {
@@ -27,11 +31,14 @@ const CATEGORY_STYLES = {
 
 export default function ArchiveSection({
   archives,
+  isLoading,
   isAdmin,
+  isSeeding,
   onOpenCreateModal,
   onOpenEditModal,
+  onToggleVisibility,
   onDeleteArchive,
-  onResetSampleData,
+  onSeedSampleArchives,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState('전체');
@@ -40,7 +47,7 @@ export default function ArchiveSection({
   const allTags = useMemo(() => {
     const tagSet = new Set();
     archives.forEach((item) => {
-      item.tags.forEach((tag) => tagSet.add(tag));
+      (item.tags || []).forEach((tag) => tagSet.add(tag));
     });
     return ['전체', ...Array.from(tagSet)];
   }, [archives]);
@@ -49,13 +56,14 @@ export default function ArchiveSection({
   const filteredArchives = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return archives.filter((item) => {
-      const matchesTag = selectedTag === '전체' || item.tags.includes(selectedTag);
+      const tags = item.tags || [];
+      const matchesTag = selectedTag === '전체' || tags.includes(selectedTag);
       const matchesQuery =
         !q ||
-        item.title.toLowerCase().includes(q) ||
-        item.summary.toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q) ||
-        item.tags.some((t) => t.toLowerCase().includes(q));
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.summary || '').toLowerCase().includes(q) ||
+        (item.category || '').toLowerCase().includes(q) ||
+        tags.some((t) => t.toLowerCase().includes(q));
       return matchesTag && matchesQuery;
     });
   }, [archives, searchQuery, selectedTag]);
@@ -78,21 +86,12 @@ export default function ArchiveSection({
             연구 자료 아카이브
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            논문 원문(DOI), 분광·전기화학 실험 노트, 학술대회 발표 슬라이드를 태그별로 정리하고 빠르게 찾아보세요.
+            논문 원문(DOI), 분광·전기화학 실험 노트, 학술대회 발표 슬라이드를 클라우드에 저장하고 태그별로 빠르게 찾아보세요.
           </p>
         </div>
 
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onResetSampleData}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
-              title="처음 제공된 샘플 데이터로 되돌리기"
-            >
-              <RotateCcw className="h-4 w-4" />
-              샘플 초기화
-            </button>
             <button
               type="button"
               onClick={onOpenCreateModal}
@@ -175,8 +174,53 @@ export default function ArchiveSection({
         )}
       </div>
 
-      {/* 연구 자료 카드 그리드 */}
-      {filteredArchives.length === 0 ? (
+      {/* 로딩 / 빈 상태 / 연구 자료 카드 그리드 */}
+      {isLoading ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-16 text-slate-500">
+          <Loader2 className="h-7 w-7 animate-spin text-teal-600" />
+          <p className="mt-3 text-sm font-medium">Firestore에서 연구 자료를 불러오는 중입니다...</p>
+        </div>
+      ) : archives.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center space-y-3">
+          <p className="text-base font-bold text-slate-800">
+            아직 등록된 연구 자료가 없습니다.
+          </p>
+          {isAdmin ? (
+            <>
+              <p className="text-sm text-slate-500">
+                아래 버튼을 눌러 화학 연구 샘플 자료 4건을 한 번에 Firestore에 채워 넣거나, 직접 새 자료를 등록해 보세요.
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onSeedSampleArchives}
+                  disabled={isSeeding}
+                  className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 disabled:opacity-60 transition"
+                >
+                  {isSeeding ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" />
+                  )}
+                  <span>{isSeeding ? '샘플 채우는 중...' : '초기 샘플 데이터 채우기'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenCreateModal}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 transition"
+                >
+                  <Plus className="h-4 w-4" />
+                  직접 새 자료 등록
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-slate-500">
+              관리자가 공개 연구 자료를 등록하면 이곳에 실시간으로 표시됩니다.
+            </p>
+          )}
+        </div>
+      ) : filteredArchives.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
           <p className="text-base font-semibold text-slate-700">
             조건에 맞는 연구 자료가 없습니다.
@@ -197,13 +241,18 @@ export default function ArchiveSection({
           {filteredArchives.map((item) => {
             const badgeStyle =
               CATEGORY_STYLES[item.category] || 'bg-slate-100 text-slate-700 ring-slate-200';
+            const isPublic = item.isPublic !== false;
             return (
               <article
                 key={item.id}
-                className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-md"
+                className={`group flex flex-col justify-between rounded-2xl border bg-white p-5 sm:p-6 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+                  isPublic
+                    ? 'border-slate-200 hover:border-teal-300'
+                    : 'border-amber-200/80 bg-amber-50/20 hover:border-amber-300'
+                }`}
               >
                 <div>
-                  {/* 카드 상단: 카테고리, 날짜, (관리자 전용 수정/삭제 버튼) */}
+                  {/* 카드 상단: 카테고리, 공개 여부, 날짜, (관리자 전용 버튼) */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
@@ -211,6 +260,32 @@ export default function ArchiveSection({
                       >
                         {item.category}
                       </span>
+
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleVisibility(item.id, !isPublic)}
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ring-inset transition ${
+                            isPublic
+                              ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100'
+                              : 'bg-amber-50 text-amber-800 ring-amber-200 hover:bg-amber-100'
+                          }`}
+                          title="클릭하여 공개/비공개 상태 전환"
+                        >
+                          {isPublic ? (
+                            <>
+                              <Globe className="h-3 w-3" />
+                              공개
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="h-3 w-3" />
+                              비공개
+                            </>
+                          )}
+                        </button>
+                      )}
+
                       <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                         <Calendar className="h-3.5 w-3.5" />
                         {item.date}
@@ -243,7 +318,7 @@ export default function ArchiveSection({
                   <h3 className="mt-3 text-lg font-bold leading-snug text-slate-900 group-hover:text-teal-800 transition-colors">
                     {item.title}
                   </h3>
-                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600 whitespace-pre-line">
                     {item.summary}
                   </p>
                 </div>
@@ -251,7 +326,7 @@ export default function ArchiveSection({
                 {/* 하단: 태그 + 외부 링크 열기 버튼 */}
                 <div className="mt-5 space-y-4 pt-4 border-t border-slate-100">
                   <div className="flex flex-wrap gap-1.5">
-                    {item.tags.map((tag) => (
+                    {(item.tags || []).map((tag) => (
                       <button
                         key={tag}
                         type="button"

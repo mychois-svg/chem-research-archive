@@ -1,222 +1,184 @@
 import React, { useEffect, useState } from 'react';
-import { X, Globe, Lock, Loader2 } from 'lucide-react';
-import { IDEA_CATEGORIES, IDEA_STATUSES } from '../data/sampleData.js';
+import { X, Loader2 } from 'lucide-react';
+import { IDEA_CATEGORIES, IDEA_STATUSES, RESEARCH_AREA_NAMES } from '../data/sampleData.js';
 
 /**
- * [아이디어 초고 작성·수정 모달 컴포넌트]
- * 관리자 모드에서 새 아이디어를 작성하거나 기존 초고를 편집해 Firestore에 저장하는 모달 창입니다.
+ * [비공개 연구 아이디어 작성·수정 모달]
  */
-export default function IdeaModal({ isOpen, editingIdea, isSaving, onClose, onSave }) {
+export default function IdeaModal({ isOpen, editingIdea, defaultAuthor, isSaving, onClose, onSave }) {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState(IDEA_CATEGORIES[0]);
+  const [researchArea, setResearchArea] = useState(RESEARCH_AREA_NAMES[0]);
   const [status, setStatus] = useState(IDEA_STATUSES[0]);
+  const [authorName, setAuthorName] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [content, setContent] = useState('');
-  const [isPublic, setIsPublic] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
     if (editingIdea) {
       setTitle(editingIdea.title || '');
       setCategory(editingIdea.category || IDEA_CATEGORIES[0]);
+      setResearchArea(editingIdea.researchArea || RESEARCH_AREA_NAMES[0]);
       setStatus(editingIdea.status || IDEA_STATUSES[0]);
+      setAuthorName(editingIdea.authorName || defaultAuthor || '');
       setTagsInput((editingIdea.tags || []).join(', '));
       setContent(editingIdea.content || '');
-      setIsPublic(editingIdea.isPublic !== false);
     } else {
       setTitle('');
       setCategory(IDEA_CATEGORIES[0]);
+      setResearchArea(RESEARCH_AREA_NAMES[0]);
       setStatus(IDEA_STATUSES[0]);
+      setAuthorName(defaultAuthor || '');
       setTagsInput('');
       setContent('');
-      setIsPublic(true);
     }
-    setErrorMsg('');
-  }, [isOpen, editingIdea]);
+  }, [isOpen, editingIdea, defaultAuthor]);
 
   if (!isOpen) return null;
 
-  const parsedTags = tagsInput
-    .split(',')
-    .map((t) => t.replace(/^#/, '').trim())
-    .filter(Boolean);
-
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!title.trim() || !content.trim()) {
-      setErrorMsg('아이디어 제목과 초고 내용을 모두 입력해 주세요.');
-      return;
-    }
+    if (!title.trim() || !content.trim()) return;
+
+    const tags = tagsInput
+      .split(',')
+      .map((t) => t.replace(/^#/, '').trim())
+      .filter(Boolean);
 
     onSave({
       id: editingIdea ? editingIdea.id : null,
       title: title.trim(),
       category,
+      researchArea,
       status,
+      authorName: authorName.trim(),
       updatedAt: new Date().toISOString().slice(0, 10),
-      tags: parsedTags.length > 0 ? parsedTags : ['아이디어'],
+      tags,
       content: content.trim(),
-      isPublic,
+      isSample: false,
     });
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-blue-950/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl ring-2 ring-amber-300"
+        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl bg-white shadow-2xl border border-slate-200"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between bg-gradient-to-r from-amber-400 to-yellow-400 px-6 py-4 text-blue-950">
-          <h3 className="text-lg font-extrabold">
-            {editingIdea ? '아이디어 초고 수정' : '새 아이디어 작성'}
+        <div className="flex items-center justify-between bg-navy-900 px-6 py-4 text-white">
+          <h3 className="font-serif text-lg font-bold">
+            {editingIdea ? '비공개 연구 아이디어 수정' : '새 비공개 연구 아이디어 기록'}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-blue-950/70 hover:bg-blue-950/10 hover:text-blue-950 transition"
-            aria-label="창 닫기"
+            className="rounded-md p-1 text-slate-300 hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-6">
-          {errorMsg && (
-            <div className="rounded-xl bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700 ring-1 ring-rose-200">
-              {errorMsg}
-            </div>
-          )}
-
           <div>
-            <label className="block text-xs font-bold text-blue-950 mb-1.5">
-              제목 *
-            </label>
+            <label className="block text-xs font-semibold text-navy-900 mb-1.5">아이디어 제목 *</label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="예: 고체 전해질 계면 분석에 관한 학부 세미나 주제"
-              className="w-full rounded-xl border border-blue-200 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
+              placeholder="신규 촉매 설계, 분광 분석 가설, 빔라인 제안 등"
+              className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-navy-800"
               required
             />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label className="block text-xs font-semibold text-navy-900 mb-1.5">분류</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-navy-800"
+              >
+                {IDEA_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy-900 mb-1.5">연구 분야</label>
+              <select
+                value={researchArea}
+                onChange={(e) => setResearchArea(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-navy-800"
+              >
+                {RESEARCH_AREA_NAMES.map((a) => <option key={a} value={a}>{a}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy-900 mb-1.5">진행 상태</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-navy-800"
+              >
+                {IDEA_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-bold text-blue-950 mb-1.5">
-                분류
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
-              >
-                {IDEA_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+              <label className="block text-xs font-semibold text-navy-900 mb-1.5">작성자</label>
+              <input
+                type="text"
+                value={authorName}
+                onChange={(e) => setAuthorName(e.target.value)}
+                placeholder="이름"
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-navy-800"
+              />
             </div>
-
             <div>
-              <label className="block text-xs font-bold text-blue-950 mb-1.5">
-                진행 상태
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
-              >
-                {IDEA_STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* 공개 / 비공개 설정 */}
-          <div>
-            <label className="block text-xs font-bold text-blue-950 mb-1.5">
-              공개 설정
-            </label>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setIsPublic(true)}
-                className={`flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-2.5 text-xs sm:text-sm font-bold transition ${
-                  isPublic
-                    ? 'border-blue-500 bg-blue-50 text-blue-800'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                <Globe className="h-4 w-4" />
-                <span>공개 (방문자 열람 가능)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsPublic(false)}
-                className={`flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-2.5 text-xs sm:text-sm font-bold transition ${
-                  !isPublic
-                    ? 'border-amber-400 bg-amber-50 text-amber-950'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                <Lock className="h-4 w-4" />
-                <span>비공개 초고 (관리자 전용)</span>
-              </button>
+              <label className="block text-xs font-semibold text-navy-900 mb-1.5">태그 (쉼표 구분)</label>
+              <input
+                type="text"
+                value={tagsInput}
+                onChange={(e) => setTagsInput(e.target.value)}
+                placeholder="예: PLAL, In-situ Raman, 빔라인"
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-navy-800"
+              />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-blue-950 mb-1.5">
-              태그 (쉼표로 구분)
-            </label>
-            <input
-              type="text"
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
-              placeholder="예: 리뷰논문, 강의자료, 대중칼럼"
-              className="w-full rounded-xl border border-blue-200 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-blue-950 mb-1.5">
-              초고 및 메모 내용 *
-            </label>
+            <label className="block text-xs font-semibold text-navy-900 mb-1.5">상세 내용 (연구실 비공개) *</label>
             <textarea
               rows={6}
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="떠오른 아이디어, 목차 구성, 참고할 실험 데이터 등을 자유롭게 적어주세요."
-              className="w-full rounded-xl border border-blue-200 px-3.5 py-2.5 text-sm leading-relaxed outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
+              placeholder="가설, 실험 계획, 예상 분석 기법(Raman/IC-XAS 등)을 자유롭게 기록하세요."
+              className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm leading-relaxed outline-none focus:border-navy-800"
               required
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-4 border-t border-amber-100">
+          <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-4">
             <button
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               취소
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-sm font-bold text-white shadow-sm hover:bg-blue-800 disabled:opacity-60 transition"
+              className="inline-flex items-center gap-2 rounded-lg bg-navy-900 px-5 py-2 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-60"
             >
               {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-              <span>{editingIdea ? '수정 저장' : '아이디어 저장'}</span>
+              <span>{editingIdea ? '수정 저장' : '비공개 저장'}</span>
             </button>
           </div>
         </form>
